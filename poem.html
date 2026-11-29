@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>古诗文 · 知识库</title>
+<link rel="stylesheet" href="assets/hermes.css">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/kb-ui.css">
+<link rel="stylesheet" href="assets/katex/katex.min.css">
+<script src="assets/katex/katex.min.js"></script>
+<script src="assets/math-render.js"></script>
+<script src="assets/theme.js" defer></script>
+<script src="assets/kb-ui.js" defer></script>
+<style>
+  /* ==== 版式对齐 gxwtf：衬线题干 18/28、题号圆圈、语义色答案区 ==== */
+  body { max-width: 780px; }
+
+  .topbar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; margin: 1rem 0 1.6rem; }
+  .chip { cursor:pointer; height:var(--ctl-h); padding:0 var(--ctl-px); display:inline-flex; align-items:center;
+          border-radius:var(--radius-btn); font-size:var(--ctl-text);
+          background:var(--panel); border:1px solid var(--border-muted); color:var(--fg);
+          user-select:none; transition:border-color var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+  .chip:hover { border-color:var(--accent); }
+  .chip:focus-visible { outline:none; box-shadow:0 0 0 var(--ring-w) color-mix(in srgb, var(--accent) 22%, transparent); }
+  .chip.on { background:var(--accent-subtle); color:var(--accent-text); border-color:var(--accent); font-weight:600; }
+  .chip .c { font-size:.72rem; color:var(--dim); margin-left:.35rem; }
+  .chip.on .c { color:var(--accent-text); opacity:.7; }
+
+  /* 题卡：卡片圆角 token，区块间大留白 */
+  .qcard { background:var(--panel); border:1px solid var(--border); border-radius:var(--radius-card);
+           padding:1.6rem 1.7rem; margin:1rem 0; }
+  .qmeta { display:flex; gap:.55rem; align-items:center; font-size:.78rem; color:var(--dim); margin-bottom:1.1rem; flex-wrap:wrap; }
+  .qmeta .tag { background:var(--accent-subtle); color:var(--accent-text); padding:.12rem .55rem; border-radius:var(--radius-btn); font-weight:500; }
+  .qmeta .tag.ghost { background:transparent; border:1px solid var(--border-muted); color:var(--muted); }
+  .qmeta .idx { margin-left:auto; font-variant-numeric:tabular-nums; color:var(--dim); }
+
+  /* 题干主体：衬线 + 18px/28px，像试卷 */
+  .qbody-wrap { display:flex; gap:.6rem; align-items:baseline; }
+  .qno { flex:none; font-family:"Times New Roman",SimSun,"Songti SC","Noto Serif CJK SC",serif;
+         font-size:1.15rem; font-weight:600; color:var(--accent-text); line-height:1.75; }
+  .qstem { flex:1; min-width:0;
+           font-family:"Times New Roman",SimSun,"Songti SC","Noto Serif CJK SC",serif;
+           font-size:1.125rem; line-height:1.85; color:var(--fg);
+           white-space:pre-wrap; word-break:break-word; }
+  .qstem :first-child { margin-top:0; }
+  .qstem img { max-width:100%; border-radius:var(--radius-btn); }
+  .qstem .katex { font-size:1.05em; }
+
+  .poemtext { margin:0 0 1.1rem; padding:1rem 1.2rem;
+      background:var(--canvas-subtle,#f5f3ec); border:1px solid var(--border-muted); border-radius:var(--radius-input);
+      font-family:"Kaiti SC","STKaiti",KaiTi,"Noto Serif CJK SC",serif; font-size:1.08rem; line-height:2;
+      color:var(--fg); white-space:pre-wrap; word-break:break-word; letter-spacing:.02em; }
+  html[data-theme="dark"] .poemtext { background:var(--canvas-inset,#161513); }
+  .qimg { margin:1rem 0; }
+  .qimg summary { cursor:pointer; font-size:.84rem; color:var(--accent); }
+  .qimg img { max-width:100%; border-radius:var(--radius-input); margin-top:.6rem; border:1px solid var(--border); }
+
+  /* 选项：字母圆圈 + 卡片 */
+  .opts { margin:1.2rem 0 0; display:flex; flex-direction:column; gap:.55rem; }
+  .opt { display:flex; gap:.7rem; align-items:flex-start; padding:.65rem .85rem;
+         border-radius:var(--radius-input); cursor:pointer;
+         border:1px solid var(--border-muted); background:transparent;
+         transition:border-color var(--dur) var(--ease), background var(--dur) var(--ease); }
+  .opt:hover { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 4%, transparent); }
+  .opt .k { flex:none; width:1.55rem; height:1.55rem; border-radius:50%;
+            display:inline-flex; align-items:center; justify-content:center;
+            font-weight:700; font-size:.85rem;
+            background:var(--panel2); color:var(--muted); border:1px solid var(--border); }
+  .opt .t { flex:1; min-width:0; white-space:pre-wrap; word-break:break-word;
+            font-family:"Times New Roman",SimSun,"Songti SC",serif; font-size:1.02rem; line-height:1.7; }
+  .opt.sel { border-color:var(--accent); background:var(--accent-subtle); }
+  .opt.sel .k { background:var(--accent); color:#fff; border-color:var(--accent); }
+  /* 看答案后：正确项标绿 */
+  .opt.correct { border-color:var(--success-border); background:var(--success-bg); }
+  .opt.correct .k { background:var(--success); color:#fff; border-color:var(--success); }
+  .opt.wrong { border-color:var(--danger-bg); background:var(--danger-bg); }
+  .opt.wrong .k { background:var(--danger); color:#fff; border-color:var(--danger); }
+
+  /* 答案区：语义色 */
+  .answer { margin-top:1.4rem; padding:1rem 1.15rem; border-radius:var(--radius-input);
+            background:var(--success-bg); border:1px solid var(--success-border);
+            white-space:pre-wrap; word-break:break-word; line-height:1.8; color:var(--fg); }
+  .answer.hidden { display:none; }
+  .answer .lbl { font-size:.78rem; color:var(--success); font-weight:700; display:flex; align-items:center; gap:.35rem; margin-bottom:.55rem; }
+  .answer .lbl::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--success); }
+
+  /* 操作按钮 */
+  .actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.5rem; }
+  .btn { cursor:pointer; height:var(--ctl-h-lg); padding:0 1.15rem; border-radius:var(--radius-btn);
+         font-size:var(--ctl-text); font-weight:600; display:inline-flex; align-items:center; gap:.35rem;
+         border:1px solid var(--border); background:var(--panel); color:var(--fg);
+         transition:border-color var(--dur) var(--ease), background var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+  .btn:hover { border-color:var(--accent); }
+  .btn:focus-visible { outline:none; box-shadow:0 0 0 var(--ring-w) color-mix(in srgb, var(--accent) 22%, transparent); }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .btn.primary:hover { background:var(--accent-hover); border-color:var(--accent-hover); }
+  .btn.good { background:var(--success); color:#fff; border-color:var(--success); }
+  .btn.bad { background:var(--danger); color:#fff; border-color:var(--danger); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+
+  #progress { font-size:.8rem; color:var(--dim); margin-top:.9rem; font-variant-numeric:tabular-nums; }
+  .done { text-align:center; padding:2.4rem 1rem; color:var(--muted); }
+  .done b { color:var(--fg); font-size:1.15rem; }
+</style>
+</head>
+<body>
+<div class="crumb"><a href="index.html">首页</a> / 古诗文</div>
+<h1 style="font-size:1.5rem">古诗文鉴赏</h1>
+<p class="sub" id="sub">加载古诗题库…</p>
+
+<div class="topbar" id="subs"></div>
+
+<main id="stage"></main>
+
+<script>
+(function(){
+  var ALL=[], POOL=[], idx=0, filters={}, QA=0, WRONG={};
+  var STORE='poem:wrong';
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+  try{ WRONG=JSON.parse(localStorage.getItem(STORE)||'{}'); }catch(e){ WRONG={}; }
+  function saveWrong(){ try{ localStorage.setItem(STORE, JSON.stringify(WRONG)); }catch(e){} }
+
+  function loadData(){ return fetch('assets/poem-questions.json').then(function(r){ return r.json(); }); }
+
+  loadData().then(function(d){
+    ALL=d.questions||[];
+    document.getElementById('sub').textContent='题库 '+ALL.length+' 题 · 选科目开始';
+    var bySub={};
+    ALL.forEach(function(q){ bySub[q.sub]=(bySub[q.sub]||0)+1; });
+    var html='<span class="chip on" data-sub="all">全部<span class="c">'+ALL.length+'</span></span>';
+    Object.keys(bySub).forEach(function(s){
+      html+='<span class="chip" data-sub="'+esc(s)+'">'+esc(s)+'<span class="c">'+bySub[s]+'</span></span>';
+    });
+    html+='<span class="chip" data-sub="__wrong">只看错题<span class="c">'+(Object.keys(WRONG).length)+'</span></span>';
+    document.getElementById('subs').innerHTML=html;
+    document.querySelectorAll('#subs .chip').forEach(function(c){
+      c.addEventListener('click', function(){
+        document.querySelectorAll('#subs .chip').forEach(function(x){x.classList.remove('on');});
+        c.classList.add('on');
+        filters.sub=c.getAttribute('data-sub');
+        buildPool(); next();
+      });
+    });
+    filters.sub='all';
+    buildPool(); next();
+  }).catch(function(e){
+    document.getElementById('sub').textContent='加载失败: '+e.message;
+  });
+
+  function buildPool(){
+    POOL = ALL.filter(function(q){
+      if(filters.sub==='all') return true;
+      if(filters.sub==='__wrong') return !!WRONG[q.id];
+      return q.sub===filters.sub;
+    });
+    for(var i=POOL.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=POOL[i];POOL[i]=POOL[j];POOL[j]=t; }
+    idx=0;
+  }
+
+  function next(){
+    if(idx>=POOL.length){ renderDone(); return; }
+    renderQ(POOL[idx]);
+  }
+
+  function renderDone(){
+    document.getElementById('stage').innerHTML='<div class="done"><b>这一轮做完了</b><br><br>共 '+POOL.length+' 题。<br><br>'+
+      '<button class="btn primary" onclick="location.reload()">再来一轮</button></div>';
+    document.getElementById('sub').textContent='题库 '+ALL.length+' 题 · 完成';
+  }
+
+  // 从题干里剥出「题号前缀」如 "11．" / "15." / "T16"，单独放题号圈
+  function splitNo(text){
+    var m = text.match(/^\s*(T\d+|\d+)\s*[．.、]\s*/);
+    if(m) return { no: m[1].replace(/^T/,''), body: text.slice(m[0].length) };
+    return { no:'', body: text };
+  }
+
+  // 判断选项是否「挤成一行」——若只有一个 option 但里面含多段 A./B./C./D.，尝试再拆
+  function reparseOptions(q){
+    var opts = (q.options||[]).slice();
+    if(opts.length <= 1){
+      var text = opts.join(' ');
+      var parts = text.split(/\s*(?=[A-D][．.、])/).map(function(s){return s.trim();}).filter(Boolean);
+      if(parts.length >= 3 && /^[A-D][．.、]/.test(parts[0])) {
+        opts = parts.map(function(p){ return p.replace(/^[A-D][．.、]\s*/,''); });
+      }
+    }
+    return opts;
+  }
+
+  function renderQ(q){
+    var stage=document.getElementById('stage');
+    var split = splitNo(q.q);
+    var opts = reparseOptions(q);
+    var correctK = '';
+    // 选择题：从答案里取字母（A-D）
+    var am = (q.answer||'').match(/[A-D]/);
+    if(q.type==='choice' && am) correctK = am[0];
+
+    var optHtml='';
+    if(opts.length){
+      opts.forEach(function(o,i){
+        var k=String.fromCharCode(65+i);
+        optHtml+='<div class="opt" data-k="'+k+'"><span class="k">'+k+'</span><span class="t">'+esc(o)+'</span></div>';
+      });
+      optHtml='<div class="opts">'+optHtml+'</div>';
+    }
+
+    var html='<div class="qcard">'
+      +'<div class="qmeta"><span class="tag">'+esc(q.sub)+'</span>'
+      +(q.tag?'<span class="tag ghost">'+esc(q.tag)+'</span>':'')
+      +'<span class="idx">'+(idx+1)+' / '+POOL.length+'</span></div>'
+      +(q.poem?'<div class="poemtext">'+esc(q.poem)+'</div>':'')
+      +'<div class="qbody-wrap">'
+        +(split.no?'<span class="qno">'+esc(split.no)+'</span>':'')
+        +'<div class="qstem">'+esc(split.body)+'</div>'
+      +'</div>'
+      +(q.img?'<details class="qimg"><summary>查看原题原图（含图表）</summary><a href="'+q.img+'" target="_blank"><img src="'+q.img+'" alt="原题图" loading="lazy"></a></details>':'')
+      +optHtml
+      +'<div class="answer hidden"><span class="lbl">参考答案</span><div>'+esc(q.answer)+'</div></div>'
+      +'<div class="actions">'
+        +'<button class="btn primary" id="reveal">看答案</button>'
+        +'<button class="btn good" id="markGood" style="display:none">✓ 会了</button>'
+        +'<button class="btn bad" id="markBad" style="display:none">✗ 没会</button>'
+        +'<button class="btn" id="skip">跳过</button>'
+      +'</div>'
+      +'<div id="progress">会了 '+QA+' · 错题本 '+Object.keys(WRONG).length+'</div>'
+      +'</div>';
+    stage.innerHTML=html;
+
+    if(window.kbMath){ try{ kbMath.typeset(stage); }catch(e){} }
+
+    var selK='';
+    stage.querySelectorAll('.opt').forEach(function(el){
+      el.addEventListener('click', function(){
+        stage.querySelectorAll('.opt').forEach(function(x){x.classList.remove('sel');});
+        el.classList.add('sel'); selK=el.getAttribute('data-k');
+      });
+    });
+
+    document.getElementById('reveal').addEventListener('click', function(){
+      stage.querySelector('.answer').classList.remove('hidden');
+      this.style.display='none';
+      // 选择题：标注对错
+      if(correctK){
+        stage.querySelectorAll('.opt').forEach(function(el){
+          var k=el.getAttribute('data-k');
+          if(k===correctK) el.classList.add('correct');
+          else if(k===selK) el.classList.add('wrong');
+        });
+      }
+      document.getElementById('markGood').style.display='';
+      document.getElementById('markBad').style.display='';
+      document.getElementById('skip').style.display='';
+      stage.querySelector('.answer').scrollIntoView({behavior:'smooth', block:'nearest'});
+    });
+    document.getElementById('markGood').addEventListener('click', function(){
+      QA++; delete WRONG[q.id]; saveWrong(); idx++; next();
+    });
+    document.getElementById('markBad').addEventListener('click', function(){
+      WRONG[q.id]={q:q.q.slice(0,40), t:Date.now()}; saveWrong(); idx++; next();
+    });
+    document.getElementById('skip').addEventListener('click', function(){ idx++; next(); });
+  }
+})();
+</script>
+</body>
+</html>
