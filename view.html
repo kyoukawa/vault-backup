@@ -74,6 +74,18 @@
   .pager a:hover { color: var(--accent); }
   .pager .nx { text-align: right; margin-left: auto; }
   .pager small { display: block; font-size: .72rem; color: var(--dim); }
+
+  /* 反向链接 */
+  .backlinks { margin: 2.6rem 0 0; padding-top: 1.2rem; border-top: 1px solid var(--border-muted); }
+  .backlinks .bl-h { font-size: .95rem; margin: 0 0 .7rem; border: none; padding: 0; color: var(--fg); }
+  .backlinks .bl-c { font-size: .78rem; color: var(--dim); font-weight: 400; margin-left: .3rem; }
+  .backlinks .bl-empty { font-size: .84rem; color: var(--dim); }
+  .backlinks .bl-empty code { background: var(--panel); padding: .1rem .35rem; border-radius: 4px; }
+  .backlinks .bl-list { list-style: none; margin: 0; padding: 0; }
+  .backlinks .bl-list li { padding: .4rem .6rem; border-radius: 6px; margin-bottom: .3rem; background-image: none; }
+  .backlinks .bl-list li:hover { background: var(--panel); }
+  .backlinks .bl-list a { text-decoration: none; font-weight: 500; background-image: none; }
+  .backlinks .bl-p { display: block; font-size: .74rem; color: var(--dim); margin-top: .1rem; }
 </style>
 </head>
 <body>
@@ -86,6 +98,7 @@
   <div>
     <div id="err"></div>
     <article id="md"></article>
+    <section id="backlinks" class="backlinks"></section>
     <nav class="pager" id="pager"></nav>
   </div>
 </div>
@@ -284,8 +297,59 @@ async function main(){
     // 搜索索引先加载，pager 才能用
     setTimeout(function(){ buildPager(path); }, 800);
     setTimeout(function(){ buildPager(path); }, 2500);
+    loadBacklinks(path);
   }catch(e){ document.getElementById('err').innerHTML='加载失败: '+e.message; }
 }
+
+// ---------- 反向链接（谁链到这篇） ----------
+function loadBacklinks(path){
+  var el=document.getElementById('backlinks');
+  if(!el) return;
+  el.innerHTML='<h2 class="bl-h">反向链接 <span class="bl-c">…</span></h2>';
+  // 数据源：本地服务优先 /api/backlinks；静态部署回退 assets/backlinks.json
+  fetch('/api/backlinks?file='+encodeURIComponent(path))
+    .then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .catch(function(){
+      return fetch('assets/backlinks.json').then(function(r){ return r.json(); })
+        .then(function(all){ return { backlinks: all[path] || [] }; });
+    })
+    .then(function(d){
+      if(!d||!d.backlinks||!d.backlinks.length){
+        el.innerHTML='<h2 class="bl-h">反向链接 <span class="bl-c">0</span></h2>'
+          +'<p class="bl-empty">还没有其他笔记链接到这里。在别处写 <code>[['+path.split("/").pop().replace(/\.md$/,'')+']]</code> 即可建立</p>';
+        return;
+      }
+      var html='<h2 class="bl-h">反向链接 <span class="bl-c">'+d.backlinks.length+'</span></h2><ul class="bl-list">';
+      d.backlinks.forEach(function(b){
+        html+='<li><a href="'+b.url+'">'+esc(b.title)+'</a>'
+            +'<span class="bl-p">'+esc(b.path)+'</span></li>';
+      });
+      el.innerHTML=html+'</ul>';
+    })
+    .catch(function(){ el.innerHTML=''; });
+}
+
+// ---------- 自动刷新：存盘后当前页重载 ----------
+(function autoRefresh(){
+  // 记住当前滚动位置，刷新后恢复
+  var key='scroll:'+location.pathname+location.search;
+  try{ var sv=sessionStorage.getItem(key); if(sv){ setTimeout(function(){ window.scrollTo(0,+sv); },150); } }catch(e){}
+  var ver=null, dead=false;
+  var timer=setInterval(function(){
+    if(dead) return;
+    try{ sessionStorage.setItem(key, window.scrollY); }catch(e){}
+    fetch('/__version',{cache:'no-store'}).then(function(r){
+      if(!r.ok){ dead=true; clearInterval(timer); return; } // 静态部署无该端点，停轮询
+      return r.text();
+    }).then(function(t){
+      if(t==null) return;
+      t=t.trim();
+      if(ver===null){ ver=t; }
+      else if(t!==ver){ location.reload(); }
+    }).catch(function(){ dead=true; clearInterval(timer); });
+  }, 1000);
+})();
+
 main();
 </script>
 </body>

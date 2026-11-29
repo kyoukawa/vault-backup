@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签 · 知识库</title>
+<link rel="stylesheet" href="assets/hermes.css">
+<link rel="stylesheet" href="assets/fonts.css">
+<link rel="stylesheet" href="assets/kb-ui.css">
+<script src="assets/theme.js" defer></script>
+<script src="assets/kb-ui.js" defer></script>
+<style>
+  body { max-width: 960px; }
+  h1 { font-size: 1.6rem; }
+  .tagcloud { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.4rem 0 2rem; }
+  .tagcloud a { display: inline-flex; align-items: baseline; gap: .35rem; padding: .3rem .7rem;
+                border-radius: 999px; background: var(--panel); color: var(--fg);
+                text-decoration: none; background-image: none; font-size: .9rem;
+                border: 1px solid var(--border-muted); transition: .12s; }
+  .tagcloud a:hover, .tagcloud a.cur { background: var(--accent-subtle); color: var(--accent-text); border-color: var(--accent); }
+  .tagcloud a .n { font-size: .72rem; color: var(--dim); }
+  #list { margin-top: 1rem; }
+  #list h2 { font-size: 1.1rem; border-bottom: 1px solid var(--border-muted); padding-bottom: .4rem; }
+  #list ul { list-style: none; padding: 0; }
+  #list li { padding: .45rem .6rem; border-radius: 6px; }
+  #list li:hover { background: var(--panel); }
+  #list a { text-decoration: none; background-image: none; font-weight: 500; }
+  #list .p { display: block; font-size: .74rem; color: var(--dim); }
+  .empty { color: var(--dim); font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="crumb"><a href="index.html">首页</a> / 标签</div>
+<h1>标签</h1>
+<p class="sub" id="sub">加载中…</p>
+<div class="tagcloud" id="cloud"></div>
+<div id="list"></div>
+<script>
+(function(){
+  var ALL=null, GRAPH=null;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+
+  // 数据源：本地服务优先 /api/tags + /api/tagfiles；静态部署回退 assets/tags.json + assets/graph.json
+  function loadTags(){
+    return fetch('/api/tags').then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .catch(function(){ return fetch('assets/tags.json').then(function(r){ return r.json(); }); });
+  }
+  function loadGraph(){
+    if(GRAPH) return Promise.resolve(GRAPH);
+    return fetch('assets/graph.json').then(function(r){ return r.json(); })
+      .then(function(g){ GRAPH=g; return g; })
+      .catch(function(){ GRAPH={nodes:[],edges:[]}; return GRAPH; });
+  }
+  function viewUrl(rel){
+    // 尝试用 ids.json 转 id；拿不到就用相对路径
+    var id = window.__IDS && window.__IDS[rel];
+    return 'view.html?file='+encodeURIComponent(rel);
+  }
+
+  loadTags().then(function(d){
+    ALL=d.tags;
+    document.getElementById('sub').textContent='共 '+ALL.length+' 个标签，点标签看该标签下的笔记';
+    var max=Math.max(1,...ALL.map(t=>t.count));
+    var html='';
+    ALL.forEach(function(t){
+      var sz=0.85+Math.sqrt(t.count/max)*0.7;
+      html+='<a href="#'+encodeURIComponent(t.tag)+'" data-tag="'+esc(t.tag)+'" style="font-size:'+sz.toFixed(2)+'rem">'
+          +esc(t.tag)+'<span class="n">'+t.count+'</span></a>';
+    });
+    document.getElementById('cloud').innerHTML=html;
+    document.querySelectorAll('.tagcloud a').forEach(function(a){
+      a.addEventListener('click', function(e){ e.preventDefault(); showTag(a.getAttribute('data-tag'), a); });
+    });
+    var h=decodeURIComponent(location.hash.slice(1));
+    if(h){ var el=document.querySelector('.tagcloud a[data-tag="'+CSS.escape(h)+'"]'); if(el) showTag(h, el); }
+  });
+
+  function showTag(tag, el){
+    document.querySelectorAll('.tagcloud a').forEach(function(a){a.classList.remove('cur');});
+    if(el) el.classList.add('cur');
+    location.hash=encodeURIComponent(tag);
+    document.getElementById('list').innerHTML='<p class="empty">加载 '+esc(tag)+' …</p>';
+
+    fetch('/api/tagfiles?tag='+encodeURIComponent(tag)).then(function(r){ if(!r.ok) throw 0; return r.json(); })
+      .catch(function(){
+        // 静态：用 graph.json 的节点 tags 过滤
+        return loadGraph().then(function(g){
+          var files=(g.nodes||[]).filter(function(n){ return (n.tags||[]).indexOf(tag)>=0; })
+            .map(function(n){ return { path:n.id, title:n.title, url:viewUrl(n.id) }; });
+          return { files: files };
+        });
+      })
+      .then(function(d){
+        if(!d.files||!d.files.length){ document.getElementById('list').innerHTML='<p class="empty">该标签下没有笔记。</p>'; return; }
+        var html='<h2>#'+esc(tag)+' <span style="font-weight:400;color:var(--dim);font-size:.85rem">'+d.files.length+' 篇</span></h2><ul>';
+        d.files.forEach(function(f){
+          html+='<li><a href="'+f.url+'">'+esc(f.title)+'</a><span class="p">'+esc(f.path)+'</span></li>';
+        });
+        document.getElementById('list').innerHTML=html+'</ul>';
+      }).catch(function(e){ document.getElementById('list').innerHTML='<p class="empty">出错: '+e.message+'</p>'; });
+  }
+})();
+</script>
+</body>
+</html>
