@@ -56,9 +56,9 @@
          font-size:1.15rem; font-weight:600; color:var(--accent-text); line-height:1.75; }
   .qstem { flex:1; min-width:0;
            font-family:"Times New Roman",SimSun,"Songti SC","Noto Serif CJK SC",serif;
-           font-size:1.125rem; line-height:1.85; color:var(--fg);
+           font-size:1.125rem; line-height:1.9; color:var(--fg);
            white-space:pre-wrap; word-break:break-word; }
-  .qstem img { max-width:100%; border-radius:var(--radius-btn); }
+  .qstem img { max-width:100%; height:auto; object-fit:contain; border-radius:var(--radius-btn); }
   .qstem .katex { font-size:1.05em; }
 
   .qimg { margin:1rem 0; }
@@ -107,6 +107,14 @@
   .btn.bad { background:var(--danger); color:#fff; border-color:var(--danger); }
   .btn:disabled { opacity:.4; cursor:not-allowed; }
 
+  /* 判断题：对/错 */
+  .tf-wrap { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; margin:1.2rem 0 0; }
+  .tf-wrap .tf-q { font-size:.9rem; color:var(--muted); }
+  .tf-btn { border-color:var(--border-muted); }
+  .tf-btn.tf-right { background:var(--success); color:#fff; border-color:var(--success); }
+  .tf-btn.tf-wrong { background:var(--danger); color:#fff; border-color:var(--danger); }
+  .tf-btn.tf-answer:not(.tf-right):not(.tf-wrong) { border-color:var(--success); box-shadow:0 0 0 2px var(--success-border); }
+
   #progress { font-size:.8rem; color:var(--dim); margin-top:.9rem; font-variant-numeric:tabular-nums; }
   .done { text-align:center; padding:2.4rem 1rem; color:var(--muted); }
   .done b { color:var(--fg); font-size:1.15rem; }
@@ -146,6 +154,17 @@
   var MASTERED={}, WRONG={}, FAV={};   // 三份独立状态
   var K_MASTERED='practice:mastered', K_WRONG='practice:wrong:'+SRC, K_FAV='practice:fav:'+SRC;
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  // 渲染行内 **粗体**（题目里偶有 markdown），先 esc 再替换
+  function escMd(s){
+    return esc(s).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
+  }
+  // 判断题：答案 T/F → true；否则视为残缺图示题
+  function judgeTF(q){
+    var a=(q.answer||'').trim();
+    if(/^[Tt]$|^[Tt]rue|对|正确$/.test(a)) return 'T';
+    if(/^[Ff]$|^False|错|不正确/.test(a)) return 'F';
+    return '';   // B/D 这类其实是缺图选择题，不走判断题交互
+  }
   function lsGet(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}'); }catch(e){ return {}; } }
   function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 
@@ -267,7 +286,7 @@
     if(opts.length){
       opts.forEach(function(o,i){
         var k=String.fromCharCode(65+i);
-        optHtml+='<div class="opt" data-k="'+k+'"><span class="k">'+k+'</span><span class="t">'+esc(o)+'</span></div>';
+        optHtml+='<div class="opt" data-k="'+k+'"><span class="k">'+k+'</span><span class="t">'+escMd(o)+'</span></div>';
       });
       optHtml='<div class="opts">'+optHtml+'</div>';
     }
@@ -275,7 +294,21 @@
     var isFav = !!FAV[q.id];
     var ansCls = realAns ? 'answer hidden' : 'answer noans hidden';
     var ansLabel = realAns ? '参考答案' : '原卷无标准答案';
-    var ansBody = realAns ? esc(q.answer) : '原卷未给答案，请自行对照诗歌原文判断。';
+    var ansBody;
+    if(realAns){
+      if(q.type==='judge' && /^[FfT]/.test((q.answer||'').trim())){
+        var v=/^[Ff]/.test(q.answer.trim());
+        ansBody = (v?'<strong>错</strong> — 该说法不成立':'<strong>对</strong> — 该说法成立');
+      } else ansBody = escMd(q.answer);
+    } else ansBody = '原卷未给答案，请自行对照诗歌原文判断。';
+
+    var tf = (q.type==='judge') ? judgeTF(q) : '';
+    var judgeHtml = '';
+    if(q.type==='judge' && tf){
+      judgeHtml = '<div class="tf-wrap"><span class="tf-q">判断此说法是否正确：</span>'
+        + '<button class="btn tf-btn" data-tf="T">✓ 对</button>'
+        + '<button class="btn tf-btn" data-tf="F">✗ 错</button></div>';
+    }
 
     var html='<div class="qcard">'
       +'<div class="qmeta"><span class="tag">'+esc(q.sub)+'</span>'
@@ -285,13 +318,14 @@
       +(q.poem?'<div class="poemtext">'+esc(q.poem)+'</div>':'')
       +'<div class="qbody-wrap">'
         +(split.no?'<span class="qno">'+esc(split.no)+'</span>':'')
-        +'<div class="qstem">'+esc(split.body)+'</div>'
+        +'<div class="qstem">'+escMd(split.body)+'</div>'
       +'</div>'
       +(q.img?'<details class="qimg"><summary>查看原题原图（含图表）</summary><a href="'+q.img+'" target="_blank"><img src="'+q.img+'" alt="原题图" loading="lazy"></a></details>':'')
       +optHtml
+      +judgeHtml
       +'<div class="'+ansCls+'"><span class="lbl">'+ansLabel+'</span><div>'+ansBody+'</div></div>'
       +'<div class="actions">'
-        +'<button class="btn primary" id="reveal">'+(realAns?'看答案':'我看看')+'</button>'
+        +'<button class="btn primary" id="reveal"'+(tf?' style="display:none"':'')+'>'+(realAns?'看答案':'我看看')+'</button>'
         +'<button class="btn good" id="markGood" style="display:none">✓ 会了</button>'
         +'<button class="btn bad" id="markBad" style="display:none">✗ 没会</button>'
         +'<button class="btn" id="skip">跳过</button>'
@@ -315,6 +349,26 @@
       if(FAV[q.id]){ delete FAV[q.id]; this.classList.remove('on'); this.textContent='☆'; }
       else { FAV[q.id]={q:q.q.slice(0,40),t:Date.now()}; this.classList.add('on'); this.textContent='★'; }
       lsSet(K_FAV,FAV); refreshChips(); renderMgmt();
+    });
+
+    // 判断题：选对/错 → 揭晓 + 标对错
+    var tfChosen = '';
+    stage.querySelectorAll('.tf-btn').forEach(function(btn){
+      btn.addEventListener('click', function(){
+        if(tfChosen) return;   // 只判一次
+        tfChosen = btn.getAttribute('data-tf');
+        stage.querySelectorAll('.tf-btn').forEach(function(x){
+          x.classList.remove('tf-on');
+          if(x.getAttribute('data-tf')===tf) x.classList.add('tf-answer');
+        });
+        if(tfChosen!==tf) btn.classList.add('tf-wrong');
+        else btn.classList.add('tf-right');
+        // 揭晓答案
+        stage.querySelector('.answer').classList.remove('hidden');
+        document.getElementById('markGood').style.display='';
+        document.getElementById('markBad').style.display='';
+        stage.querySelector('.answer').scrollIntoView({behavior:'smooth', block:'nearest'});
+      });
     });
 
     document.getElementById('reveal').addEventListener('click', function(){
