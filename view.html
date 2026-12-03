@@ -166,7 +166,7 @@ function buildToc(){
     (groups[top] = groups[top] || []).push(p);
   });
   // 每个库只看它的 INDEX / 主导航 + 词条数
-  const order = ['试卷库','语文语料库','英语语料库','化学错题本','学业档案','阅读收集','读书','数学','每日题目','根目录'];
+  const order = ['试卷库','语文语料库','英语语料库','化学错题本','学业档案','学习','阅读收集','读书','数学','每日题目','根目录'];
   const keys = Object.keys(groups).sort(function(a,b){
     const ia = order.indexOf(a), ib = order.indexOf(b);
     return (ia<0?99:ia) - (ib<0?99:ib);
@@ -179,7 +179,9 @@ function buildToc(){
     if(!isCur){
       const idxId = Object.keys(IDMAP).find(function(id){
         const p = IDMAP[id];
-        return p.indexOf(k + '/INDEX') === 0 || p === k + '/INDEX.md';
+        if(p.indexOf(k + '/INDEX') === 0 || p === k + '/INDEX.md') return true;
+        // 二级目录的索引（如 学习/经济学原理/INDEX.md）也算本库索引
+        return p.indexOf(k + '/') === 0 && /\/INDEX\.md$/.test(p) && p.split('/').length === k.split('/').length + 2;
       });
       html += '<div class="grp"><b>' + k + '</b>';
       if(idxId){
